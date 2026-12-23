@@ -229,9 +229,51 @@ def patch_hud(sides):
     put(chr_f, 0x1000 + 0x22 * 16, clock)
     put(chr_f, 0x1000 + 0x29 * 16, power)
 
+# ---------------------------------------------------------------- system messages
+# The emulator's own messages (save notice, pause menu, errors) are not part of
+# the NES game: font in the stage-2 blob, strings and table in uncompressed ROM.
+
+STR_START, STR_END = 0x1A10, 0x2810  # message strings (0x2787+ is unused leftovers)
+
+def patch_sysmsg(rom, orig):
+    import sysmsg as M
+    rom = bytearray(rom)
+    glyphs = M.load_font(os.path.join(HERE, "assets", "sysfont.txt"))
+    codes = M.assign_codes(glyphs)
+    stage2 = bytearray(R.extract_stage2(orig))
+    old_font = bytes(stage2[M.FONT_OFF:M.FONT_OFF + M.FONT_TILES * 32])
+    stage2[M.FONT_OFF:M.FONT_OFF + M.FONT_TILES * 32] = M.build_font(old_font, glyphs, codes)
+    defs = eval(open(os.path.join(HERE, "assets", "sysmsg_en.py"), encoding="utf-8").read())
+    blob = bytearray(); placed = {}
+    for a, x, y, w, h, off in M.messages(orig):
+        if not STR_START <= off < STR_END:
+            raise SystemExit("message %x outside the string area" % off)
+        if off not in placed:
+            if off in defs:
+                box = defs[off].get("box", (x, y, w, h))
+                data = M.encode_message(box, defs[off], codes)
+            else:
+                ops, end = M.parse(orig, off)
+                if any(op[0] == "ch" for op in ops):
+                    raise SystemExit("message %x has no translation" % off)
+                box, data = (x, y, w, h), bytes(orig[off:end])
+            placed[off] = (STR_START + len(blob), box)
+            blob += data
+        p, box = placed[off]
+        rom[a:a + 4] = bytes(box)
+        rom[a + 4:a + 8] = (0x08000000 + p).to_bytes(4, "little")
+    unused = set(defs) - set(placed)
+    if unused:
+        raise SystemExit("translations for unknown messages: %s" % sorted(map(hex, unused)))
+    if STR_START + len(blob) > STR_END:
+        raise SystemExit("system messages too long: %d > %d bytes" % (len(blob), STR_END - STR_START))
+    rom[STR_START:STR_END] = bytes(blob) + b"\xff" * (STR_END - STR_START - len(blob))
+    rom, spare = R.insert_stage2(rom, bytes(stage2), orig)
+    return rom, len(blob)
+
 # ---------------------------------------------------------------- main
 
-PATCHES = ["logo", "menus", "castle", "ending", "hud"]
+PATCHES = ["logo", "menus", "castle", "ending", "hud", "sysmsg"]
 
 def build(src, skip=()):
     if hashlib.sha1(src).hexdigest() != R.ORIG_SHA1:
@@ -243,7 +285,9 @@ def build(src, skip=()):
     if "ending" not in skip: patch_ending(sides)
     if "hud" not in skip: patch_hud(sides)
     out, spare = R.insert(src, bios, sides, tail)
-    return out, {"logo_tiles": ntiles, "spare_bytes": spare}
+    msg_bytes = 0
+    if "sysmsg" not in skip: out, msg_bytes = patch_sysmsg(out, src)
+    return out, {"logo_tiles": ntiles, "spare_bytes": spare, "msg_bytes": msg_bytes}
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
@@ -260,7 +304,7 @@ def main():
     assert patchfmt.apply_bps(src, bps) == out
     open(os.path.join(a.out, "murasame_en.bps"), "wb").write(bps)
     print("patch: %d bytes" % len(bps))
-    print("logo tiles: %(logo_tiles)d" % info)
+    print("logo tiles: %(logo_tiles)d, system message bytes: %(msg_bytes)d" % info)
     print("wrote", gba)
     print("SHA-1", hashlib.sha1(out).hexdigest())
 

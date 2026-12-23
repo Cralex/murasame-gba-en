@@ -52,3 +52,23 @@ def insert(rom, bios, sides, tail, relocate=True):
     assert seg2_offset(rom) == off
     assert fmlz.decompress(rom, off, SEG2_SIZE)[0] == seg
     return bytes(rom), room - len(comp)
+
+# Stage 2 (emulator core + its data, unpacked to VRAM at boot).  The system
+# message font lives in it.  It is re-encoded in place; the stream may grow
+# into the padding up to FREE_START.
+STAGE2_OFF, STAGE2_SIZE = SEG2_REGION_END, 0x82EC
+
+def extract_stage2(rom):
+    return fmlz.decompress(rom, STAGE2_OFF, STAGE2_SIZE)[0]
+
+def insert_stage2(rom, data, orig_rom):
+    assert len(data) == STAGE2_SIZE
+    rom = bytearray(rom)
+    comp = fmlz.compress_sync(data, bytes(orig_rom), STAGE2_OFF, STAGE2_SIZE)
+    room = FREE_START - STAGE2_OFF
+    if len(comp) > room:
+        raise ValueError("stage 2 too large: %d > %d bytes" % (len(comp), room))
+    old_len = fmlz.decompress(orig_rom, STAGE2_OFF, STAGE2_SIZE)[2]
+    rom[STAGE2_OFF:STAGE2_OFF + len(comp)] = comp
+    assert fmlz.decompress(rom, STAGE2_OFF, STAGE2_SIZE)[0] == data
+    return bytes(rom), room - len(comp)

@@ -14,6 +14,7 @@ An English translation patch for **Famicom Mini: Nazo no Murasame-jou** (ファ�
 - **Castle cards:** "AOSAME JOH" etc. now read "AOSAME CASTLE", "RYOKUSAME CASTLE", …
 - **HUD:** the kanji 時 (time) and 力 (power) are replaced with a clock icon and a "P".
 - **Ending:** "フタタビ ヘイワガ…" now reads "PEACE ONCE AGAIN...".
+- **System messages:** the Famicom Mini's own screens are translated, with a new English font. These include "Saving… Please wait." (shown whenever the game saves), the L+R pause menu (Continue / Reset / Sleep Mode), the sleep and erase-data screens, and the error messages. The link-play messages left over from other Famicom Mini titles are translated too.
 
 Everything else was already in English in the original (PUSH START BUTTON, NAME, SCORE, TOP and so on).
 
@@ -34,7 +35,7 @@ You need your own dump of the Japanese cartridge. This patch is for this exact f
    - [Rom Patcher JS](https://www.marcrobledo.com/RomPatcher.js/) (in your browser)
    - [Floating IPS (flips)](https://github.com/Alcaro/Flips)
    - [beat](https://www.romhacking.net/utilities/893/)
-3. The patched ROM should have CRC32 `A42309D7` (SHA-1 `42908df8f9aa9e1f3f52b6dfcbab6d3439bac25a`).
+3. The patched ROM should have CRC32 `46DA5471` (SHA-1 `37422318ffdbfcf8d25054d1c0e989034c04518d`).
 
 BPS checks the input file. If your patcher reports a checksum mismatch, your dump differs from the one above (a different revision, or a trimmed or modified file).
 
@@ -60,7 +61,8 @@ The GBA cartridge holds Nintendo's NES/FDS emulator and a compressed copy of the
 1. unpacks the disk image (the Famicom Mini's own LZ format, [tools/fmlz.py](tools/fmlz.py)) and splits it into disk files ([tools/rom.py](tools/rom.py), [tools/fdsimg.py](tools/fdsimg.py));
 2. patches the disk files: CHR tiles, PPU update lists, and a small change to the castle-name routine so it allows longer names;
 3. recompresses the image. Compression blocks that haven't changed are copied verbatim, which keeps the BPS patch small. The result goes into an unused area of the cartridge, and the emulator's pointer is updated to point to it;
-4. writes the ROM and a BPS patch ([tools/patchfmt.py](tools/patchfmt.py)).
+4. translates the emulator's system messages ([tools/sysmsg.py](tools/sysmsg.py)). The font is part of the compressed emulator core, and the strings and their table are uncompressed in the cartridge header area. The English font is drawn in [assets/sysfont.txt](assets/sysfont.txt), and the messages and their layout are in [assets/sysmsg_en.py](assets/sysmsg_en.py). `python3 tools/sysmsg_preview.py ROM out` renders every message to PNG;
+5. writes the ROM and a BPS patch ([tools/patchfmt.py](tools/patchfmt.py)).
 
 The title logo's brush lettering is in [assets/logo/](assets/logo/) as 1-bit PNGs; [assets/logo_layout.py](assets/logo_layout.py) controls the placement. The PNGs were rendered from the Trattatello font (`python3 tools/logo.py --bake`, macOS only). You can edit them by hand: keep them 1-bit, and 3 or 2 tiles (24 or 16 px) high.
 
