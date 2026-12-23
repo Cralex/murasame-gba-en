@@ -1,0 +1,9 @@
+# ROMs and generated output: never commit game data
+*.gba
+*.fds
+*.nes
+*.sav
+build/
+__pycache__/
+*.pyc
+.DS_Store
